@@ -1,12 +1,16 @@
 package com.winlator.star
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Environment
 import android.view.Gravity
 import android.widget.*
 import com.winlator.star.container.ContainerManager
+import com.winlator.star.core.WinePath
+import java.io.File
 
 class UrsActivity : Activity() {
     override fun onResume() {
@@ -45,9 +49,59 @@ class UrsActivity : Activity() {
                     .putExtra("shortcut_name", game.name))
             }
         }
-        button(if (game == null) "SIAPKAN GAME" else "PENGATURAN LANJUTAN") {
+        val container = game?.container ?: ContainerManager(this).containers.firstOrNull()
+        if (container != null) {
+            button(if (game == null) "PILIH GAME (.exe)" else "GANTI GAME") {
+                browse(Environment.getExternalStorageDirectory()) { saveGame(container, it) }
+            }
+        }
+        button(if (container == null) "SIAPKAN CONTAINER" else "PENGATURAN LANJUTAN") {
             startActivity(Intent(this, MainActivity::class.java))
         }
         setContentView(root)
+    }
+
+    private fun browse(dir: File, picked: (File) -> Unit) {
+        val files = dir.listFiles()
+        if (files == null) {
+            Toast.makeText(this, "Folder tidak bisa dibaca. Beri izin penyimpanan dulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val items = files.filter { it.isDirectory || it.extension.equals("exe", true) }
+            .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+        val top = dir == Environment.getExternalStorageDirectory()
+        val labels = (if (top) emptyList() else listOf("..")) +
+            items.map { if (it.isDirectory) it.name + "/" else it.name }
+        AlertDialog.Builder(this)
+            .setTitle(dir.name)
+            .setItems(labels.toTypedArray()) { _, i ->
+                val index = if (top) i else i - 1
+                if (index < 0) browse(dir.parentFile!!, picked)
+                else if (items[index].isDirectory) browse(items[index], picked)
+                else picked(items[index])
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun saveGame(container: com.winlator.star.container.Container, exe: File) {
+        try {
+            val path = WinePath.escapeForExec(WinePath.resolveWindowsPath(container, exe.absolutePath))
+            val dir = container.getDesktopDir().apply { mkdirs() }
+            val file = File(dir, "URS.desktop")
+            // Ganti EXE saja, pengaturan shortcut yang sudah ada tetap dipakai.
+            val text = if (file.isFile) {
+                file.readLines().joinToString("\n", postfix = "\n") {
+                    if (it.startsWith("Exec=")) "Exec=wine $path" else it
+                }
+            } else {
+                "[Desktop Entry]\nName=URS\nExec=wine $path\nIcon=URS\n" +
+                    "Type=Application\nStartupWMClass=explorer\n\n[Extra Data]\nstoreSource=custom\n"
+            }
+            file.writeText(text)
+            recreate()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal menyimpan game: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 }

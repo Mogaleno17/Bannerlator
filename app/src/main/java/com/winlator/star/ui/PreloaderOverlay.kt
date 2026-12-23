@@ -120,10 +120,13 @@ private fun stepColor(i: Int): Int = StepColors.getOrElse(i) { NEON_CYAN }
 fun PreloaderOverlay() {
     val state by PreloaderState.ui.collectAsState()
     val ui = state ?: return
+    // URS: nama shortcut internal "URS" ditampilkan sebagai nama aplikasi.
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val title = if (ui.title == "URS") appContext.applicationInfo.loadLabel(appContext.packageManager).toString() else ui.title
 
     // Centered status/shutdown screen — calm logo + message + slim indeterminate bar.
     if (ui.centered) {
-        val message = ui.tailLabel.ifEmpty { ui.title }
+        val message = ui.tailLabel.ifEmpty { title }
         if (ui.exitSince > 0L) {
             ExitScreen(message, ui.exitSince, ui.coverArt, ui.hint)
         } else if (ui.linuxSteam) {
@@ -194,9 +197,6 @@ fun PreloaderOverlay() {
                     NeonMark(markHeight)
                 }
             }
-            if (showLogo) {
-                NeonLogo(25.dp, Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 20.dp))
-            }
 
             // --- Right-side game details card. Only when the shortcut has details, never over the failure card. ---
             AnimatedVisibility(
@@ -205,7 +205,7 @@ fun PreloaderOverlay() {
             ) {
                 if (details != null) {
                     GameDetailsPanel(
-                        details, ui.title, art ?: ui.icon,
+                        details, title, art ?: ui.icon,
                         Modifier.width(detailsWidth).heightIn(max = detailsMaxHeight),
                     )
                 }
@@ -221,8 +221,8 @@ fun PreloaderOverlay() {
                     .heightIn(max = columnMaxHeight)
                     .verticalScroll(rememberScrollState(), reverseScrolling = true),
             ) {
-                if (ui.title.isNotEmpty()) {
-                    FitTitle(ui.title)
+                if (title.isNotEmpty()) {
+                    FitTitle(title)
                     // Component spec, mirrored 1:1 from the game card: the "container · resolution" meta
                     // line, then the same two chip rows (renderer · DXVK · frame-gen / driver · VKD3D ·
                     // backend) via the shared SpecChipRows.
