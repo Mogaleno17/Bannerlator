@@ -96,6 +96,7 @@ import com.winlator.star.ui.screens.SplashScreen
 import com.winlator.star.ui.screens.SplashViewModel
 import com.winlator.star.ui.theme.AppThemeState
 import com.winlator.star.ui.theme.WinlatorTheme
+import com.winlator.star.XServerDisplayActivity
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -197,6 +198,25 @@ class MainActivity : AppCompatActivity() {
         // Apply the user's App-orientation preference to THIS app-UI activity only (the game's
         // XServerDisplayActivity manages its own orientation and is unaffected).
         com.winlator.star.core.AppOrientation.apply(this)
+        // URS: buka otomatis shortcut bernama "URS"
+if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) {
+    val game = com.winlator.star.container.ContainerManager(this)
+        .loadShortcuts().firstOrNull { it.name == "URS" }
+    if (game != null) {
+        val start = Runnable {
+            startActivity(Intent(this, XServerDisplayActivity::class.java)
+                .putExtra("container_id", game.container.id)
+                .putExtra("shortcut_path", game.file.absolutePath)
+                .putExtra("shortcut_name", game.name))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setMessage("Membuka game...")
+            .setCancelable(false)
+            .setNegativeButton("Buka menu") { _, _ -> window.decorView.removeCallbacks(start) }
+            .show()
+        window.decorView.postDelayed({ if (dialog.isShowing) { dialog.dismiss(); start.run() } }, 3000)
+    }
+}
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
