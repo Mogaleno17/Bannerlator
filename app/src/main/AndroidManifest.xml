@@ -85,8 +85,8 @@
     <application
         android:name="com.winlator.star.BannerlatorApp"
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@drawable/urs_icon"
+        android:roundIcon="@drawable/urs_icon"
         android:theme="@style/AppTheme"
         android:appCategory="game"
         android:isGame="true"
@@ -99,7 +99,6 @@
         android:supportsRtl="true"
         tools:ignore="DataExtractionRules,GoogleAppIndexingWarning">
 
-        <!-- URS: layar pertama game -->
         <activity
             android:name="com.winlator.star.UrsActivity"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
