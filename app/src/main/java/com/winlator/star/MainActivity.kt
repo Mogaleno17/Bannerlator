@@ -134,6 +134,7 @@ class MainActivity : AppCompatActivity() {
     private val showAllFilesDialog = mutableStateOf(false)
     // Deck first-run due at this start (Deck style, never finished); cleared once the user finishes or skips it.
     private val deckOnboardingPending = mutableStateOf(false)
+    private val ursAutoSetup = mutableStateOf(false)
     private val showAboutDialog = mutableStateOf(false)
 
     // Route requested via EXTRA_OPEN_SCREEN on a relaunch (onNewIntent); consumed
@@ -239,7 +240,9 @@ if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) {
 
         val willInstall = splashViewModel.installIfNeeded(this)
         // The Deck first-run is for new installs only: an app that already has its base system skips it (Tools can still re-run it).
-        deckOnboardingPending.value = willInstall && com.winlator.star.ui.deck.deckSetupPending(this)
+        // URS: penyiapan otomatis menggantikan layar first-run.
+        ursAutoSetup.value = intent.getBooleanExtra("urs_auto", false) && containerManager.containers.isEmpty()
+        deckOnboardingPending.value = !ursAutoSetup.value && willInstall && com.winlator.star.ui.deck.deckSetupPending(this)
         // The Deck first-run asks for these itself (steps 2 and 3), so they are not fired at it here.
         if (!willInstall && !deckOnboardingPending.value) {
             // Already installed — request permissions immediately
@@ -326,7 +329,22 @@ if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) {
                     val uiStyle by AppThemeState.uiStyle.collectAsState()
                     val showDeckOnboarding = uiStyle == AppThemeState.UI_STYLE_DECK &&
                         (deckOnboardingPending.value || com.winlator.star.ui.deck.DeckSetup.rerun.value)
-                    if (showDeckOnboarding) {
+                    if (ursAutoSetup.value) {
+                        com.winlator.star.ui.deck.UrsAutoSetup(
+                            installing = isInstalling && !showProceed,
+                            installProgress = installProgress,
+                            onDone = {
+                                splashViewModel.dismissSplash()
+                                com.winlator.star.ui.deck.markDeckSetupDone(this@MainActivity)
+                                finish()
+                            },
+                            onManual = {
+                                splashViewModel.dismissSplash()
+                                ursAutoSetup.value = false
+                                requestAppPermissions()
+                            },
+                        )
+                    } else if (showDeckOnboarding) {
                         com.winlator.star.ui.deck.DeckOnboarding(
                             installing = isInstalling,
                             installProgress = installProgress,

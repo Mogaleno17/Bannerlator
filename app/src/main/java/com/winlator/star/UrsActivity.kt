@@ -13,6 +13,23 @@ import com.winlator.star.core.WinePath
 import java.io.File
 
 class UrsActivity : Activity() {
+    private companion object {
+        // Sekali per proses, supaya tombol Kembali tidak membuat penyiapan terbuka terus.
+        var autoStarted = false
+    }
+
+    private fun setup() =
+        startActivity(Intent(this, MainActivity::class.java).putExtra("urs_auto", true))
+
+    private fun pickGame(picked: (File) -> Unit) {
+        val permission = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(permission, android.Manifest.permission.READ_EXTERNAL_STORAGE), 1)
+        } else {
+            browse(Environment.getExternalStorageDirectory(), picked)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         val game = ContainerManager(this).loadShortcuts().firstOrNull { it.name == "URS" }
@@ -53,13 +70,17 @@ class UrsActivity : Activity() {
         if (container != null) {
             val exeName = getString(R.string.urs_exe_name).ifEmpty { ".exe" }
             button(if (game == null) "PILIH GAME ($exeName)" else "GANTI GAME") {
-                browse(Environment.getExternalStorageDirectory()) { saveGame(container, it) }
+                pickGame { saveGame(container, it) }
             }
         }
         button(if (container == null) "SIAPKAN CONTAINER" else "PENGATURAN LANJUTAN") {
-            startActivity(Intent(this, MainActivity::class.java))
+            if (container == null) setup() else startActivity(Intent(this, MainActivity::class.java))
         }
         setContentView(root)
+        if (container == null && !autoStarted && getString(R.string.urs_proton).isNotEmpty()) {
+            autoStarted = true
+            setup()
+        }
     }
 
     private fun browse(dir: File, picked: (File) -> Unit) {
