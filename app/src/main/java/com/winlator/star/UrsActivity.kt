@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.widget.*
 import com.winlator.star.container.ContainerManager
 import com.winlator.star.core.WinePath
+import com.winlator.star.inputcontrols.InputControlsManager
+import android.preference.PreferenceManager
 import java.io.File
 
 class UrsActivity : Activity() {
@@ -21,12 +23,13 @@ class UrsActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
         }
-        root.addView(TextView(this).apply {
+        val title = TextView(this).apply {
             text = applicationInfo.loadLabel(packageManager)
             textSize = 32f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-        })
+        }
+        root.addView(title)
         fun button(label: String, action: () -> Unit) =
             root.addView(Button(this).apply { text = label; setOnClickListener { action() } }, 500, -2)
 
@@ -42,6 +45,7 @@ class UrsActivity : Activity() {
             root.addView(resolution, 500, -2)
             button("MAIN") {
                 game.putExtra("screenSize", resolution.selectedItem.toString())
+                keepTouchControls(game)
                 game.saveData()
                 startActivity(Intent(this, XServerDisplayActivity::class.java)
                     .putExtra("container_id", game.container.id)
@@ -51,14 +55,33 @@ class UrsActivity : Activity() {
         }
         val container = game?.container ?: ContainerManager(this).containers.firstOrNull()
         if (container != null) {
-            button(if (game == null) "PILIH GAME (.exe)" else "GANTI GAME") {
-                browse(Environment.getExternalStorageDirectory()) { saveGame(container, it) }
-            }
+            val exeName = getString(R.string.urs_exe_name).ifEmpty { ".exe" }
+            val pick = { browse(Environment.getExternalStorageDirectory()) { saveGame(container, it) } }
+            // Satu APK satu game: tombol hanya muncul sebelum game dipilih.
+            if (game == null) button("PILIH GAME ($exeName)") { pick() }
+            // Jika folder game dipindah: tekan lama judul untuk memilih ulang.
+            else title.setOnLongClickListener { pick(); true }
         }
         button(if (container == null) "SIAPKAN CONTAINER" else "PENGATURAN LANJUTAN") {
             startActivity(Intent(this, MainActivity::class.java))
         }
         setContentView(root)
+    }
+
+    private fun keepTouchControls(game: com.winlator.star.container.Shortcut) {
+        game.putExtra("autoHideControlsOnPad", "0")
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val edit = prefs.edit()
+            .putBoolean("touchscreen_timeout_enabled", false)
+            .putBoolean("show_touchscreen_controls_enabled", true)
+        // Belum ada layout yang dipilih: pakai "Virtual Gamepad" bawaan.
+        if (prefs.getInt("selected_profile_index", -1) < 0 &&
+            !prefs.getBoolean("smart_default_touch_optout", false)) {
+            val index = InputControlsManager(this).getProfiles()
+                .indexOfFirst { it.name.equals("Virtual Gamepad", true) }
+            if (index >= 0) edit.putInt("selected_profile_index", index)
+        }
+        edit.apply()
     }
 
     private fun browse(dir: File, picked: (File) -> Unit) {
