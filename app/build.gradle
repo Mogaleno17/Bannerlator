@@ -331,3 +331,13 @@ dependencies {
     androidTestImplementation 'androidx.test:runner:1.5.2'
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
 }
+
+// URS: per-game launcher icon. Flavor resources override drawable-nodpi/urs_icon.png in main.
+def ursResDir = rootProject.file(".urs-res")
+delete ursResDir
+if (urs?.Android?.IconBase64) {
+    def ursIcon = new File(ursResDir, "drawable-nodpi/urs_icon.png")
+    ursIcon.parentFile.mkdirs()
+    ursIcon.bytes = urs.Android.IconBase64.decodeBase64()
+}
+android.sourceSets.standard.res.srcDir(ursResDir)
