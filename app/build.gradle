@@ -75,6 +75,11 @@ android {
 
     defaultConfig {
         resValue "string", "urs_exe_name", ""
+        resValue "string", "urs_proton", ""
+        resValue "string", "urs_dxvk", ""
+        resValue "string", "urs_vkd3d", ""
+        resValue "string", "urs_fex", ""
+        resValue "string", "urs_wowbox64", ""
         minSdkVersion 26
         targetSdkVersion 28
         // Version code bumps on ANY cut delivered through the in-app updater — a STABLE cut OR an
@@ -167,6 +172,11 @@ android {
             applicationId ursAppId
             resValue "string", "app_name", ursEscape(ursAppName)
             resValue "string", "urs_exe_name", ursEscape(ursExeName)
+            resValue "string", "urs_proton", ursEscape((urs?.Runtime?.WineOrProton ?: "DroidDeck-Proton-11.0-19.1-arm64ec").toString())
+            resValue "string", "urs_dxvk", ursEscape((urs?.Runtime?.DxvkVersion ?: "dxvk-gplasync-2.4.1-1-pre-reg").toString())
+            resValue "string", "urs_vkd3d", ursEscape((urs?.Runtime?.Vkd3dProtonVersion ?: "vkd3d-proton-3.2").toString())
+            resValue "string", "urs_fex", "FEXCore-2612.1-unix"
+            resValue "string", "urs_wowbox64", "WOWBox64-0.4.5-Hybrid-37a6acf7a"
         }
         ludashi {
             dimension "version"

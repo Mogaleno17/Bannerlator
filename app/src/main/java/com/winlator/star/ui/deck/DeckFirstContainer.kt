@@ -211,6 +211,7 @@ internal class FirstContainerSetup(private val app: Application) {
                     runCatching { "${app.getString(R.string.container)}-${ContainerManager(app).nextContainerId}" }.getOrDefault("")
                 }
 
+                applyUrsPicks()
                 loadDrivers()
                 loaded = true
             } catch (e: CancellationException) {
@@ -220,6 +221,26 @@ internal class FirstContainerSetup(private val app: Application) {
             } finally {
                 loading = false
             }
+        }
+    }
+
+    /** URS: preselects the game's components. A name missing from the lists keeps the recommended pick. */
+    private fun applyUrsPicks() {
+        fun pick(target: FcPick, id: Int) {
+            val wanted = app.getString(id)
+            if (wanted.isEmpty()) return
+            val options = target.options
+            (options.firstOrNull { it.label.equals(wanted, true) }
+                ?: options.firstOrNull { it.label.endsWith("-$wanted", true) }
+                ?: options.firstOrNull { it.label.contains(wanted, true) })?.let { target.chosen = it }
+        }
+        pick(proton, R.string.urs_proton)
+        pick(dxvk, R.string.urs_dxvk)
+        pick(vkd3d, R.string.urs_vkd3d)
+        pick(fex, R.string.urs_fex)
+        pick(wowbox64, R.string.urs_wowbox64)
+        if (app.getString(R.string.urs_proton).isNotEmpty()) {
+            backend.options.firstOrNull { it.builtIn == Container.DISPLAY_BACKEND_X11 }?.let { backend.chosen = it }
         }
     }
 
