@@ -57,12 +57,24 @@ tasks.register("downloadImageFS") {
 tasks.register("prepareKotlinBuildScriptModel"){}
 preBuild.dependsOn(downloadImageFS)
 
+// URS: optional per-game identity from urs-project.json (saved by UniversalRecompStudio) at the repo root.
+def ursFile = rootProject.file("urs-project.json")
+def urs = ursFile.exists() ? new groovy.json.JsonSlurper().parseText(ursFile.getText("UTF-8").replace("\uFEFF", "")) : null
+def ursAppId = urs?.Android?.PackageId ?: "com.urs.game"
+def ursAppName = urs?.Android?.AppName ?: "GTA IV"
+def ursExeName = urs?.Game?.MainExecutable ? urs.Game.MainExecutable.tokenize('\\/').last() : ""
+if (!(ursAppId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/)) {
+    throw new GradleException("urs-project.json: invalid Android.PackageId '${ursAppId}'")
+}
+def ursEscape = { String s -> s.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"') }
+
 android {
     namespace 'com.winlator.star'
     compileSdk 34
     buildToolsVersion "35.0.0"
 
     defaultConfig {
+        resValue "string", "urs_exe_name", ""
         minSdkVersion 26
         targetSdkVersion 28
         // Version code bumps on ANY cut delivered through the in-app updater — a STABLE cut OR an
@@ -152,8 +164,9 @@ android {
     productFlavors {
         standard {
             dimension "version"
-            applicationId "com.urs.game"
-            resValue "string", "app_name", "GTA IV"
+            applicationId ursAppId
+            resValue "string", "app_name", ursEscape(ursAppName)
+            resValue "string", "urs_exe_name", ursEscape(ursExeName)
         }
         ludashi {
             dimension "version"

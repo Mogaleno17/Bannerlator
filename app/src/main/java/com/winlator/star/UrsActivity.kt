@@ -51,7 +51,8 @@ class UrsActivity : Activity() {
         }
         val container = game?.container ?: ContainerManager(this).containers.firstOrNull()
         if (container != null) {
-            button(if (game == null) "PILIH GAME (.exe)" else "GANTI GAME") {
+            val exeName = getString(R.string.urs_exe_name).ifEmpty { ".exe" }
+            button(if (game == null) "PILIH GAME ($exeName)" else "GANTI GAME") {
                 browse(Environment.getExternalStorageDirectory()) { saveGame(container, it) }
             }
         }
