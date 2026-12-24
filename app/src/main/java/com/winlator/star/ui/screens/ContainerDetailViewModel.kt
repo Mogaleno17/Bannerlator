@@ -19,6 +19,7 @@ import com.winlator.star.container.ContainerManager
 import com.winlator.star.contentdialog.DXVKConfigDialog
 import com.winlator.star.contents.ContentProfile
 import com.winlator.star.contents.ContentsManager
+import com.winlator.star.contents.AdrenotoolsManager
 import com.winlator.star.contents.WrapperManager
 import com.winlator.star.contents.toInstalledLayer
 import com.winlator.star.core.AppUtils
@@ -28,6 +29,7 @@ import com.winlator.star.core.DInputVisibility
 import com.winlator.star.core.DefaultVersion
 import com.winlator.star.core.EnvVars
 import com.winlator.star.core.GPUInformation
+import com.winlator.star.core.MaliPanvk
 import com.winlator.star.core.NewContainerDefaults
 import com.winlator.star.core.PreloaderState
 import com.winlator.star.core.RumbleMotors
@@ -692,7 +694,7 @@ class ContainerDetailViewModel(app: Application) : AndroidViewModel(app) {
 
         // Graphics driver (load as display name for dropdown)
         selectedGraphicsDriver   = identifierToDisplay(seed?.graphicsDriver ?: defaultGraphicsDriverForNewContainer(), graphicsDriverEntries)
-        graphicsDriverConfig     = seed?.graphicsDriverConfig ?: Container.DEFAULT_GRAPHICSDRIVERCONFIG
+        graphicsDriverConfig     = seed?.graphicsDriverConfig ?: defaultGraphicsDriverConfigForNewContainer()
         rendererNative           = seed?.isRendererNative() ?: false
         rendererNativeBackend    = seed?.getRendererNativeBackend() ?: "auto"
         rendererPresentMode      = seed?.getRendererPresentMode() ?: "fifo"
@@ -1736,6 +1738,44 @@ class ContainerDetailViewModel(app: Application) : AndroidViewModel(app) {
             StringUtils.parseIdentifier(it) == Container.GRAPHICS_DRIVER_GAMENATIVE
         }
         return if (installed) Container.GRAPHICS_DRIVER_GAMENATIVE else Container.DEFAULT_GRAPHICS_DRIVER
+    }
+
+    /**
+     * GPU-specific Android ICD default for a NEW container:
+     * - Adreno: prefer an installed/bundled Turnip that passes the real driver probe.
+     * - Mali: prefer an installed PanVK Android driver that passes the real driver probe.
+     * - Xclipse and other GPUs: System by default; custom drivers remain selectable when
+     *   GPUInformation confirms that the custom ICD actually loads on this device.
+     *
+     * No driver package is downloaded or fabricated here. Missing/incompatible drivers leave
+     * the version unset (System), and existing containers keep their saved choice.
+     */
+    private fun defaultGraphicsDriverConfigForNewContainer(): String {
+        val config = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(Container.DEFAULT_GRAPHICSDRIVERCONFIG)
+        val drivers = AdrenotoolsManager(context)
+        val installed = drivers.enumarateInstalledDrivers().toSet()
+
+        val candidates = when {
+            GPUInformation.isAdrenoGPU(context) ->
+                listOf(DefaultVersion.WRAPPER_ADRENO, "turnip25.1.0")
+            MaliPanvk.isMaliGpu() ->
+                installed.filter { id ->
+                    id.contains("panvk", ignoreCase = true) ||
+                        drivers.getDriverName(id).contains("panvk", ignoreCase = true)
+                }.sorted()
+            else -> emptyList()
+        }
+
+        for (id in candidates.distinct()) {
+            val available = id in installed ||
+                (drivers.isFromResources(id) && drivers.extractDriverFromResources(id))
+            if (!available) continue
+            if (GPUInformation.isDriverSupported(id, context)) {
+                config["version"] = id
+                break
+            }
+        }
+        return GraphicsDriverConfigDialog.toGraphicsDriverConfig(config)
     }
 
     /**

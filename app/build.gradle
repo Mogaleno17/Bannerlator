@@ -68,19 +68,28 @@ if (!ursAppName || ursAppName == "Game") ursAppName = ursExeName ? ursExeName.re
 if (!(ursAppId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/)) {
     throw new GradleException("urs-project.json: invalid Android.PackageId '${ursAppId}'")
 }
-// APK ringkas: buang aset yang tidak dipakai build URS. Hanya di CI, supaya source lokal tidak terhapus.
+// URS is an X11-only game runtime. Remove the bundled Wayland-only driver payloads in CI
+// builds that carry an URS project; keep the full Bannerlator source tree untouched locally.
+tasks.register("ursX11Only") {
+    onlyIf { System.getenv("CI") != null && urs != null }
+    doLast {
+        def assets = file("src/main/assets")
+        delete new File(assets, "wayland/aio"), new File(assets, "wayland/adapter")
+    }
+}
+
+// Optional APK slimming. Kept separate from the URS X11 policy.
 tasks.register("ursSlim") {
     onlyIf { System.getenv("CI") != null && urs?.Android?.SlimApk == true }
     doLast {
         def assets = file("src/main/assets")
-        // DXVK/VKD3D diunduh saat penyiapan, jadi salinan bawaan tidak dipakai. d8vk tetap ada.
+        // DXVK/VKD3D are downloaded during setup, so bundled copies are not used. d8vk stays.
         delete fileTree(dir: new File(assets, "dxwrapper"), includes: ["dxvk-*", "vkd3d-*", "vegas-*", "2.7.1.1-*"])
-        // URS selalu memakai X11.
-        delete new File(assets, "wayland/aio"), new File(assets, "wayland/adapter")
-        // Fast OpenGL tidak diperlukan game DirectX.
+        // Fast OpenGL is not needed for DirectX games.
         if (urs?.Game?.GraphicsApi?.toString()?.startsWith("DirectX")) delete new File(assets, "x11/egl")
     }
 }
+preBuild.dependsOn("ursX11Only")
 preBuild.dependsOn("ursSlim")
 
 def ursEscape = { String s -> s.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"') }

@@ -673,7 +673,7 @@ internal object GraphicsRows {
             ID_BCN, "bcnEmulation", L("BCn textures"), L("BCn texture emulation"), ADVANCED,
             hint = L("Decodes the compressed textures Windows games use, for GPUs that can't."),
             control = { env, _ -> Control.Segmented(env.graphics.bcnEmulations.map { Opt(it, it.replaceFirstChar(Char::uppercase)) }) },
-            decode = { _, r -> r?.ifEmpty { null } ?: "auto" },
+            decode = { _, r -> r?.ifEmpty { null } ?: "none" },
             note = { env, _ ->
                 (if (env.graphics.gpuModel.isNotEmpty()) "GPU: ${env.graphics.gpuModel}. " else "") +
                     (if (env.graphics.qualcomm) L("Adreno decodes BCn itself: these apply to Mali and other GPUs.") else L("BCn and compat layers apply to Mali and other non-Qualcomm GPUs."))
@@ -899,7 +899,7 @@ internal object GraphicsRows {
             control = toggle(),
             decodeConfig = { env, cfg -> if (maliModeOn(env, cfg)) "1" else "0" },
             // As the classic gear: on sets BCn emulation to None, off gives back the stored choice.
-            also = { v, cfg -> mapOf("bcnEmulation" to if (v == "1") "none" else (DRIVER_CFG.raw(cfg, "bcnEmulation")?.ifEmpty { null } ?: "auto")) },
+            also = { v, cfg -> mapOf("bcnEmulation" to if (v == "1") "none" else (DRIVER_CFG.raw(cfg, "bcnEmulation")?.ifEmpty { null } ?: "none")) },
             modeOnly = false,
         ),
         maliRow(
@@ -908,7 +908,7 @@ internal object GraphicsRows {
             // With no stored switch a PanVK driver runs with None, which is what the launch applies.
             decodeConfig = { env, cfg ->
                 if (DRIVER_CFG.raw(cfg, MaliPanvk.KEY_MODE).isNullOrEmpty() && maliModeOn(env, cfg)) "none"
-                else DRIVER_CFG.raw(cfg, "bcnEmulation")?.ifEmpty { null } ?: "auto"
+                else DRIVER_CFG.raw(cfg, "bcnEmulation")?.ifEmpty { null } ?: "none"
             },
             // A pick stores the mode switch too, so the launch keeps this choice.
             also = { _, cfg -> if (DRIVER_CFG.raw(cfg, MaliPanvk.KEY_MODE).isNullOrEmpty()) mapOf(MaliPanvk.KEY_MODE to "1") else emptyMap() },

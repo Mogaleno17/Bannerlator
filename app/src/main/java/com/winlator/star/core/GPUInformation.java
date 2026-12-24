@@ -2,6 +2,8 @@ package com.winlator.star.core;
 
 import android.content.Context;
 
+import com.winlator.star.contents.AdrenotoolsManager;
+
 public abstract class GPUInformation {
 
     public static boolean isAdrenoGPU(Context context) {
@@ -9,17 +11,50 @@ public abstract class GPUInformation {
     }
 
     public static boolean isDriverSupported(String driverName, Context context) {
-        if (!isAdrenoGPU(context) && !driverName.equals("System"))
-            return false;
+        String selected = driverName == null || driverName.isEmpty() ? "System" : driverName;
 
         // turnip-26.1.0 (the direct Vulkan ICD) has been removed — never report it as supported,
         // so a saved container pointing at it can't keep it alive in any picker.
-        if (DefaultVersion.REMOVED_TURNIP_ICD.equals(driverName))
+        if (DefaultVersion.REMOVED_TURNIP_ICD.equals(selected))
             return false;
 
-        String renderer = getRenderer(driverName, context);
+        try {
+            String systemRenderer = getRenderer(null, context);
+            if ("System".equalsIgnoreCase(selected))
+                return isKnownRenderer(systemRenderer);
 
-        return !renderer.toLowerCase().contains("unknown");
+            // Turnip is an Adreno driver. Never offer it on Mali or Xclipse just because the
+            // system ICD answered a probe. PanVK is the supported Mali-specific Android driver;
+            // Xclipse may use System or a custom Android driver that actually loads.
+            String identity = selected.toLowerCase(java.util.Locale.ROOT);
+            AdrenotoolsManager manager = new AdrenotoolsManager(context);
+            String name = manager.getDriverName(selected);
+            String vendor = manager.getDriverVendor(selected);
+            if (name != null) identity += " " + name.toLowerCase(java.util.Locale.ROOT);
+
+            if (!GpuDriverPolicy.isCustomDriverAllowedForGpu(identity, vendor, systemRenderer)) return false;
+
+            // The native probe intentionally uses System when a driver directory is absent.
+            // Materialize a bundled Android driver or reject a missing custom id before probing.
+            boolean installed = manager.enumarateInstalledDrivers().contains(selected);
+            if (!installed) {
+                if (!manager.isFromResources(selected) || !manager.extractDriverFromResources(selected))
+                    return false;
+            }
+
+            String renderer = getRenderer(selected, context);
+            // A failed custom ICD probe silently falls back to Android's system ICD. Do not show
+            // that as a valid custom choice — it would label a System render as PanVK/Custom.
+            if (driverLoadedFellBack()) return false;
+            return isKnownRenderer(renderer);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isKnownRenderer(String renderer) {
+        return renderer != null && !renderer.trim().isEmpty()
+                && !renderer.toLowerCase(java.util.Locale.ROOT).contains("unknown");
     }
     /**
      * Extract a short GPU model (e.g. {@code "Adreno 750"}, {@code "Mali-G715"}, {@code "Xclipse 920"})
