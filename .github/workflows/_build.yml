@@ -25,6 +25,11 @@ name: _build (reusable matrix build)
 on:
   workflow_call:
     inputs:
+      flavors:
+        description: 'JSON list of {id, task} to build'
+        required: false
+        type: string
+        default: '[{"id":"standard","task":"assembleStandardRelease"},{"id":"ludashi","task":"assembleLudashiRelease"},{"id":"pubg","task":"assemblePubgRelease"},{"id":"antutu","task":"assembleAntutuRelease"}]'
       release_number:
         description: 'Label for APK file names'
         required: true
@@ -60,11 +65,7 @@ jobs:
     strategy:
       fail-fast: false          # one flavor failing must NOT cancel the others
       matrix:
-        flavor:
-          - { id: standard, task: assembleStandardRelease }
-          - { id: ludashi,  task: assembleLudashiRelease  }
-          - { id: pubg,     task: assemblePubgRelease     }
-          - { id: antutu,   task: assembleAntutuRelease   }
+        flavor: ${{ fromJSON(inputs.flavors) }}
 
     name: build (${{ matrix.flavor.id }})
 
