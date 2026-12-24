@@ -1,0 +1,11 @@
+name: URS build (one game)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    uses: ./.github/workflows/_build.yml
+    with:
+      release_number: urs-${{ github.run_number }}
+      flavors: '[{"id":"standard","task":"assembleStandardRelease"}]'
