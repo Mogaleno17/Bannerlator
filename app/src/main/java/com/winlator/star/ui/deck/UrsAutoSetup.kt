@@ -34,10 +34,10 @@ internal fun UrsAutoSetup(installing: Boolean, installProgress: Int, onDone: () 
     LocalView.current.keepScreenOn = true
 
     LaunchedEffect(installing) { if (!installing) fc.load(scope) }
-    LaunchedEffect(fc.loaded) { if (fc.loaded) fc.create(scope) }
+    LaunchedEffect(fc.loaded) { if (fc.loaded && fc.missingDriver == null) fc.create(scope) }
     LaunchedEffect(fc.done) { if (fc.done) onDone() }
 
-    val error = fc.loadError ?: fc.error
+    val error = fc.loadError ?: fc.error ?: fc.missingDriver?.let { "driver GPU \"$it\" tidak ditemukan" }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().padding(48.dp),
@@ -60,7 +60,13 @@ internal fun UrsAutoSetup(installing: Boolean, installProgress: Int, onDone: () 
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                Button(onClick = { if (fc.loaded) fc.create(scope) else fc.load(scope) }) { Text("Coba lagi") }
+                Button(onClick = {
+                    when {
+                        fc.missingDriver != null -> fc.reload(scope)
+                        fc.loaded -> fc.create(scope)
+                        else -> fc.load(scope)
+                    }
+                }) { Text("Coba lagi") }
                 TextButton(onClick = onManual) { Text("Atur manual") }
             }
         }

@@ -85,7 +85,18 @@ tasks.register("ursSlim") {
         def assets = file("src/main/assets")
         // DXVK/VKD3D are downloaded during setup, so bundled copies are not used. d8vk stays.
         delete fileTree(dir: new File(assets, "dxwrapper"), includes: ["dxvk-*", "vkd3d-*", "vegas-*", "2.7.1.1-*"])
-        // Fast OpenGL is not needed for DirectX games.
+        // Browser dan program tes grafis di template container tidak dipakai game.
+        def pattern = new File(assets, "container_pattern_common.tzst")
+        def script = """set -euo pipefail
+zstd -dc container_pattern_common.tzst > pattern.tar
+tar --delete -f pattern.tar --wildcards '*drive_c/PaleMoon' '*drive_c/AIO Graphics Test v2'
+zstd -19 -T0 -f pattern.tar -o container_pattern_common.tzst
+rm pattern.tar
+"""
+        def process = ["bash", "-c", script.toString()].execute(null, pattern.parentFile)
+        process.waitForProcessOutput(System.out, System.err)
+        if (process.exitValue() != 0) throw new GradleException("ursSlim: could not slim ${pattern.name}")
+        // Fast OpenGL tidak diperlukan game DirectX.
         if (urs?.Game?.GraphicsApi?.toString()?.startsWith("DirectX")) delete new File(assets, "x11/egl")
     }
 }
@@ -111,6 +122,8 @@ android {
         resValue "string", "urs_fps_limiter", ""
         resValue "string", "urs_fex_preset", ""
         resValue "string", "urs_env", ""
+        resValue "string", "urs_driver", ""
+        resValue "string", "urs_bcn", ""
         minSdkVersion 26
         targetSdkVersion 28
         // Version code bumps on ANY cut delivered through the in-app updater — a STABLE cut OR an
@@ -213,6 +226,8 @@ android {
             resValue "string", "urs_fps_limiter", (urs?.Container?.FpsLimiter == false ? "0" : "1")
             resValue "string", "urs_fex_preset", ursEscape((urs?.Container?.FexPreset ?: "").toString())
             resValue "string", "urs_env", ursEscape((urs?.Container?.EnvVars ?: "").toString())
+            resValue "string", "urs_driver", ursEscape((urs?.Container?.GpuDriver ?: "").toString())
+            resValue "string", "urs_bcn", (urs?.Container?.BcnEmulation == true ? "1" : "0")
         }
         ludashi {
             dimension "version"

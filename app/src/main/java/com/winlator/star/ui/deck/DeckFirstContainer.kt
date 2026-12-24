@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.winlator.star.core.MaliPanvk
 import com.winlator.star.R
 import com.winlator.star.box64.Box64Preset
 import com.winlator.star.box64.Box64PresetManager
@@ -73,6 +74,7 @@ import com.winlator.star.ui.screens.adrenodownload.DriverSources
 import com.winlator.star.ui.screens.adrenodownload.RemoteDriverEntry
 import com.winlator.star.ui.screens.adrenodownload.RemoteDriverRepository
 import com.winlator.star.ui.screens.graphicsProbeMutex
+import com.winlator.star.ui.screens.withGraphicsDriverKeys
 import com.winlator.star.ui.screens.withGraphicsDriverVersion
 import com.winlator.star.xenvironment.ImageFs
 import com.winlator.star.xenvironment.ImageFsInstaller
@@ -135,6 +137,8 @@ internal class FirstContainerSetup(private val app: Application) {
     var microphone by mutableStateOf(true)
 
     var gpuLabel by mutableStateOf<String?>(null); private set
+    /** URS: the driver asked for in urs-project.json that could not be found. */
+    var missingDriver by mutableStateOf<String?>(null); private set
     var loading by mutableStateOf(false); private set
     var loaded by mutableStateOf(false); private set
     var loadError by mutableStateOf<String?>(null); private set
@@ -149,6 +153,12 @@ internal class FirstContainerSetup(private val app: Application) {
     val isArm64ec: Boolean get() = proton.chosen?.label?.contains("arm64ec", ignoreCase = true) == true
     /** The microphone is captured by DirectAudio only. */
     val micPossible: Boolean get() = audio.chosen?.let { StringUtils.parseIdentifier(it.label) == "directaudio" } == true
+
+    /** URS: fetches the lists again, then UrsAutoSetup continues by itself. */
+    fun reload(scope: CoroutineScope) {
+        loaded = false
+        load(scope)
+    }
 
     fun load(scope: CoroutineScope) {
         if (loading || loaded) return
@@ -230,7 +240,10 @@ internal class FirstContainerSetup(private val app: Application) {
             val wanted = app.getString(id)
             if (wanted.isEmpty()) return
             val options = target.options
+            // URS catalog names use spaces ("Proton 9.0 arm64ec"); the download catalog uses hyphens.
+            val hyphenated = wanted.replace(' ', '-')
             (options.firstOrNull { it.label.equals(wanted, true) }
+                ?: options.firstOrNull { it.label.equals(hyphenated, true) }
                 ?: options.firstOrNull { it.label.endsWith("-$wanted", true) }
                 ?: options.firstOrNull { it.label.contains(wanted, true) })?.let { target.chosen = it }
         }
@@ -250,10 +263,36 @@ internal class FirstContainerSetup(private val app: Application) {
 
     /** The phone's GPU, then the Banners-Turnip builds made for it (Android builds only), newest first. */
     private suspend fun loadDrivers() {
+        missingDriver = null
+        val wanted = app.getString(R.string.urs_driver).trim()
+        if (wanted.equals("System", true)) return
+        if (wanted.startsWith("https://")) {
+            val choice = FcChoice(wanted.substringAfterLast('/'), driver = RemoteDriverEntry("URS", wanted.substringAfterLast('/'), wanted))
+            driver.fill(listOf(choice), choice)
+            return
+        }
+        if (wanted.isNotEmpty()) {
+            val all = DriverSources.builtIns().flatMap { RemoteDriverRepository(app).fetchEntries(it).getOrNull().orEmpty() }
+            val found = all.firstOrNull { it.displayName.equals(wanted, true) }
+                ?: all.filter { it.displayName.contains(wanted, true) }.maxByOrNull { it.displayName }
+            if (found != null) {
+                val choice = FcChoice(found.displayName, driver = found)
+                driver.fill(listOf(choice), choice)
+                return
+            }
+            missingDriver = wanted // the automatic list below stays available for "Atur manual"
+        }
         val renderer = withContext(Dispatchers.IO) {
             graphicsProbeMutex.withLock { runCatching { GPUInformation.getRenderer(null, null) }.getOrNull() }
         }
         gpuLabel = renderer?.let { GPUInformation.extractModelName(it) }
+        // URS: on Mali, "Automatic" means the newest PanVK built for this app.
+        if (MaliPanvk.isMaliGpu() && (wanted.isEmpty() || missingDriver != null)) {
+            val list = RemoteDriverRepository(app).fetchEntries(DriverSources.MALI_BUILT_IN.first())
+                .getOrNull().orEmpty().take(12).map { FcChoice(it.displayName, driver = it) }
+            if (list.isEmpty()) missingDriver = missingDriver ?: "PanVK" else driver.fill(list, list.first())
+            return
+        }
         val adreno = renderer?.let { Regex("Adreno\\D*(\\d{3})", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.toIntOrNull() }
             ?: return
         val variants = driverVariants(adreno)
@@ -366,6 +405,13 @@ internal class FirstContainerSetup(private val app: Application) {
         fexValue?.let { vm.selectedFEXCoreVersion = it }
         box64Value?.let { vm.selectedBox64Version = it }
         driverId?.let { vm.graphicsDriverConfig = withGraphicsDriverVersion(vm.graphicsDriverConfig, it) }
+        // URS: BCn emulation stays off unless the project turns it on.
+        if (app.getString(R.string.urs_bcn) == "0") {
+            vm.graphicsDriverConfig = withGraphicsDriverKeys(vm.graphicsDriverConfig, mapOf("bcnEmulation" to "none"))
+        } else if (app.getString(R.string.urs_bcn) == "1" && MaliPanvk.isMaliGpu() && MaliPanvk.looksLikePanvk(app, driverId)) {
+            // A stored Mali mode stops the launch step from forcing BCn emulation off for PanVK.
+            vm.graphicsDriverConfig = withGraphicsDriverKeys(vm.graphicsDriverConfig, mapOf(MaliPanvk.KEY_MODE to "1"))
+        }
         vm.cpuList = Container.getFallbackCPUList()
         vm.cpuListWoW64 = Container.getFallbackCPUList()
         name.trim().takeIf { it.isNotEmpty() }?.let { vm.containerName = it }
