@@ -61,11 +61,28 @@ preBuild.dependsOn(downloadImageFS)
 def ursFile = rootProject.file("urs-project.json")
 def urs = ursFile.exists() ? new groovy.json.JsonSlurper().parseText(ursFile.getText("UTF-8").replace("\uFEFF", "")) : null
 def ursAppId = urs?.Android?.PackageId ?: "com.urs.game"
-def ursAppName = urs?.Android?.AppName ?: "GTA IV"
 def ursExeName = urs?.Game?.MainExecutable ? urs.Game.MainExecutable.tokenize('\\/').last() : ""
+// Nama aplikasi: isian URS, atau nama EXE kalau masih kosong / bawaan "Game".
+def ursAppName = urs?.Android?.AppName
+if (!ursAppName || ursAppName == "Game") ursAppName = ursExeName ? ursExeName.replaceAll(/(?i)\.exe$/, "") : "Game"
 if (!(ursAppId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/)) {
     throw new GradleException("urs-project.json: invalid Android.PackageId '${ursAppId}'")
 }
+// APK ringkas: buang aset yang tidak dipakai build URS. Hanya di CI, supaya source lokal tidak terhapus.
+tasks.register("ursSlim") {
+    onlyIf { System.getenv("CI") != null && urs?.Android?.SlimApk == true }
+    doLast {
+        def assets = file("src/main/assets")
+        // DXVK/VKD3D diunduh saat penyiapan, jadi salinan bawaan tidak dipakai. d8vk tetap ada.
+        delete fileTree(dir: new File(assets, "dxwrapper"), includes: ["dxvk-*", "vkd3d-*", "vegas-*", "2.7.1.1-*"])
+        // URS selalu memakai X11.
+        delete new File(assets, "wayland/aio"), new File(assets, "wayland/adapter")
+        // Fast OpenGL tidak diperlukan game DirectX.
+        if (urs?.Game?.GraphicsApi?.toString()?.startsWith("DirectX")) delete new File(assets, "x11/egl")
+    }
+}
+preBuild.dependsOn("ursSlim")
+
 def ursEscape = { String s -> s.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"') }
 
 android {
@@ -80,6 +97,11 @@ android {
         resValue "string", "urs_vkd3d", ""
         resValue "string", "urs_fex", ""
         resValue "string", "urs_wowbox64", ""
+        resValue "string", "urs_screen", ""
+        resValue "string", "urs_show_fps", ""
+        resValue "string", "urs_fps_limiter", ""
+        resValue "string", "urs_fex_preset", ""
+        resValue "string", "urs_env", ""
         minSdkVersion 26
         targetSdkVersion 28
         // Version code bumps on ANY cut delivered through the in-app updater — a STABLE cut OR an
@@ -177,6 +199,11 @@ android {
             resValue "string", "urs_vkd3d", ursEscape((urs?.Runtime?.Vkd3dProtonVersion ?: "vkd3d-proton-3.2").toString())
             resValue "string", "urs_fex", "FEXCore-2612.1-unix"
             resValue "string", "urs_wowbox64", "WOWBox64-0.4.5-Hybrid-37a6acf7a"
+            resValue "string", "urs_screen", ursEscape((urs?.Container?.ScreenSize ?: "").toString())
+            resValue "string", "urs_show_fps", (urs?.Container?.ShowFps == false ? "0" : "1")
+            resValue "string", "urs_fps_limiter", (urs?.Container?.FpsLimiter == false ? "0" : "1")
+            resValue "string", "urs_fex_preset", ursEscape((urs?.Container?.FexPreset ?: "").toString())
+            resValue "string", "urs_env", ursEscape((urs?.Container?.EnvVars ?: "").toString())
         }
         ludashi {
             dimension "version"

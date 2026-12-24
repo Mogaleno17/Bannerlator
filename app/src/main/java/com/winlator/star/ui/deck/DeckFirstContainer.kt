@@ -239,6 +239,10 @@ internal class FirstContainerSetup(private val app: Application) {
         pick(vkd3d, R.string.urs_vkd3d)
         pick(fex, R.string.urs_fex)
         pick(wowbox64, R.string.urs_wowbox64)
+        val preset = app.getString(R.string.urs_fex_preset)
+        fexPreset.options.firstOrNull { it.builtIn == preset }?.let { fexPreset.chosen = it }
+        if (app.getString(R.string.urs_show_fps) == "0") showFps = false
+        if (app.getString(R.string.urs_fps_limiter) == "0") fpsLimiter = false
         if (app.getString(R.string.urs_proton).isNotEmpty()) {
             backend.options.firstOrNull { it.builtIn == Container.DISPLAY_BACKEND_X11 }?.let { backend.chosen = it }
         }
@@ -377,6 +381,8 @@ internal class FirstContainerSetup(private val app: Application) {
             vm.audioDriverEntries.firstOrNull { StringUtils.parseIdentifier(it) == audioId }?.let { vm.selectedAudioDriver = it }
         }
         if (directAudio && microphone) vm.envVarsStr = DirectAudioSupport.withMicEnabled(vm.envVarsStr, true)
+        app.getString(R.string.urs_screen).takeIf { it.isNotEmpty() }?.let { vm.selectedScreenSize = it }
+        app.getString(R.string.urs_env).takeIf { it.isNotEmpty() }?.let { vm.envVarsStr = "${vm.envVarsStr} $it".trim() }
         vm.fpsLimiterEnabled = fpsLimiter
         vm.showFPS = showFps
         val color = if (vm.desktopBgTypeIndex == WineThemeManager.BackgroundType.COLOR.ordinal)
