@@ -1,28 +1,25 @@
 {
   "profileFormat": "urs-runtime-profile",
   "profileVersion": 1,
-  "projectId": "cc4d5b648c434f54b832d70d82377e47",
-  "projectName": "STORY OF SEASONS A Wonderful Life",
+  "projectId": "b3e5d6efb2fe4cfb85360cd81c481b8a",
+  "projectName": "GTAIV",
   "android": {
-    "packageId": "com.urs.storyofseasonsawonderfullife",
-    "appName": "STORY OF SEASONS A Wonderful Life",
+    "packageId": "com.urs.gtaiv",
+    "appName": "GTAIV",
     "targetAbi": "arm64-v8a"
   },
   "game": {
-    "name": "STORY OF SEASONS A Wonderful Life",
-    "gameId": "692cac4d8ccf4db8b087c1a628822db1",
-    "mainExecutable": "STORY OF SEASONS A Wonderful Life.exe",
+    "name": "GTAIV",
+    "gameId": "0ce9e22816034516b8342b79732ede71",
+    "mainExecutable": "GTAIV.exe",
     "workingDirectory": "",
     "launchArguments": "",
-    "architecture": "x64",
-    "graphicsApi": "DirectX 11",
+    "architecture": "x86",
+    "graphicsApi": "DirectX 9",
     "detectedDependencies": [
-      "d3dcompiler_43.dll",
-      "msvcp140.dll",
-      "steam_api64.dll",
-      "vcruntime140.dll",
-      "xaudio2_9.dll",
-      "xinput9_1_0.dll"
+      "binkw32.dll",
+      "msvcr80.dll",
+      "xlive.dll"
     ]
   },
   "provisioning": {
@@ -40,15 +37,12 @@
     "sha256": "a49551e04207c15f3df789e9620e9e2528f57223ddab78b6e237f5c7ca0378e6",
     "cpuBackend": "FEXCore",
     "cpuBackendMode": "automatic",
-    "dxvkVersion": "1.10.3",
+    "dxvkVersion": "dxvk-gplasync-2.4.1-1-pre-reg",
     "vkd3dProtonVersion": null,
     "dependencies": [
-      "d3dcompiler_43.dll",
-      "msvcp140.dll",
-      "steam_api64.dll",
-      "vcruntime140.dll",
-      "xaudio2_9.dll",
-      "xinput9_1_0.dll"
+      "binkw32.dll",
+      "msvcr80.dll",
+      "xlive.dll"
     ]
   },
   "graphics": {
@@ -59,7 +53,7 @@
     "screenSize": "1280x720",
     "showFps": true,
     "fpsLimiter": true,
-    "fexPreset": "PERFORMANCE",
-    "environmentVariables": "SOS"
+    "fexPreset": "PERFORMANCE_TSO",
+    "environmentVariables": ""
   }
 }
