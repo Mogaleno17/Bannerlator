@@ -1,12 +1,12 @@
 {
   "SchemaVersion": 2,
-  "ProjectId": "1ef431dc5edf428e9881f3fd15df9cbe",
+  "ProjectId": "cc4d5b648c434f54b832d70d82377e47",
   "ProjectName": "STORY OF SEASONS A Wonderful Life",
-  "CreatedUtc": "2026-12-24T23:23:38.2793584Z",
+  "CreatedUtc": "2026-12-25T00:00:34.6692104Z",
   "WorkflowMode": 0,
   "Game": {
     "Name": "STORY OF SEASONS A Wonderful Life",
-    "GameId": "34cb48a7397d45c4a6f8732b182db39f",
+    "GameId": "692cac4d8ccf4db8b087c1a628822db1",
     "GameFolder": "",
     "MainExecutable": "STORY OF SEASONS A Wonderful Life.exe",
     "WorkingDirectory": "",
@@ -23,11 +23,11 @@
     ]
   },
   "Runtime": {
-    "WineOrProton": "Proton 9.0 arm64ec",
-    "WineDownloadUrl": "https://github.com/The412Banner/Nightlies/releases/download/Proton/wine/proton-9.0-arm64ec.wcp",
-    "WineSha256": "f8a99fed387f1b097009129dc49368c8f500927640a9d4c7a192d850b1b2068c",
+    "WineOrProton": "DroidDeck-Proton-11.0-19.1-arm64ec (v21)",
+    "WineDownloadUrl": "https://github.com/The412Banner/winlator-contents/releases/download/bionic-layers-20261222-v21/DroidDeck-proton-11.0-19.1-arm64ec.wcp",
+    "WineSha256": "a49551e04207c15f3df789e9620e9e2528f57223ddab78b6e237f5c7ca0378e6",
     "CpuBackend": "FEXCore",
-    "DxvkVersion": "2.3.1",
+    "DxvkVersion": "1.10.3",
     "Vkd3dProtonVersion": null,
     "Dependencies": [
       "d3dcompiler_43.dll",
@@ -63,9 +63,8 @@
     "ScreenSize": "1280x720",
     "ShowFps": true,
     "FpsLimiter": true,
-    "FexPreset": "PERFORMANCE_TSO",
+    "FexPreset": "PERFORMANCE",
     "EnvVars": "SOS",
-    "GpuDriver": null,
     "BcnEmulation": false
   },
   "AndroidProvisioning": {
