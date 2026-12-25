@@ -68,36 +68,44 @@ if (!ursAppName || ursAppName == "Game") ursAppName = ursExeName ? ursExeName.re
 if (!(ursAppId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/)) {
     throw new GradleException("urs-project.json: invalid Android.PackageId '${ursAppId}'")
 }
+// URS APK slimming. Everything a task needs is read here, while configuring: with the configuration cache
+// (gradle.properties) a task action must not call script methods such as file(), delete() or fileTree().
+def ursAssets = file("src/main/assets")
+def ursInCi = System.getenv("CI") != null
+def ursRemoveWayland = ursInCi && urs != null
+def ursSlimApk = ursInCi && urs?.Android?.SlimApk == true
+def ursDirectX = urs?.Game?.GraphicsApi?.toString()?.startsWith("DirectX") == true
+
 // URS is an X11-only game runtime. Remove the bundled Wayland-only driver payloads in CI
 // builds that carry an URS project; keep the full Bannerlator source tree untouched locally.
 tasks.register("ursX11Only") {
-    onlyIf { System.getenv("CI") != null && urs != null }
+    onlyIf { ursRemoveWayland }
     doLast {
-        def assets = file("src/main/assets")
-        delete new File(assets, "wayland/aio"), new File(assets, "wayland/adapter")
+        new File(ursAssets, "wayland/aio").deleteDir()
+        new File(ursAssets, "wayland/adapter").deleteDir()
     }
 }
 
 // Optional APK slimming. Kept separate from the URS X11 policy.
 tasks.register("ursSlim") {
-    onlyIf { System.getenv("CI") != null && urs?.Android?.SlimApk == true }
+    onlyIf { ursSlimApk }
     doLast {
-        def assets = file("src/main/assets")
         // DXVK/VKD3D are downloaded during setup, so bundled copies are not used. d8vk stays.
-        delete fileTree(dir: new File(assets, "dxwrapper"), includes: ["dxvk-*", "vkd3d-*", "vegas-*", "2.7.1.1-*"])
+        new File(ursAssets, "dxwrapper").listFiles()?.each {
+            if (it.name ==~ /(dxvk-|vkd3d-|vegas-|2\.7\.1\.1-).*/) it.delete()
+        }
         // Browser dan program tes grafis di template container tidak dipakai game.
-        def pattern = new File(assets, "container_pattern_common.tzst")
         def script = """set -euo pipefail
 zstd -dc container_pattern_common.tzst > pattern.tar
 tar --delete -f pattern.tar --wildcards '*drive_c/PaleMoon' '*drive_c/AIO Graphics Test v2'
 zstd -19 -T0 -f pattern.tar -o container_pattern_common.tzst
 rm pattern.tar
 """
-        def process = ["bash", "-c", script.toString()].execute(null, pattern.parentFile)
+        def process = ["bash", "-c", script.toString()].execute(null, ursAssets)
         process.waitForProcessOutput(System.out, System.err)
-        if (process.exitValue() != 0) throw new GradleException("ursSlim: could not slim ${pattern.name}")
+        if (process.exitValue() != 0) throw new GradleException("ursSlim: could not slim the container pattern")
         // Fast OpenGL tidak diperlukan game DirectX.
-        if (urs?.Game?.GraphicsApi?.toString()?.startsWith("DirectX")) delete new File(assets, "x11/egl")
+        if (ursDirectX) new File(ursAssets, "x11/egl").deleteDir()
     }
 }
 preBuild.dependsOn("ursX11Only")
