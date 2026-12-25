@@ -795,6 +795,9 @@ private fun ClassicAppShell(
 ) {
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // URS: opened only for the controller screen, so the rest of the app stays out of reach.
+    val ursControlsOnly = (LocalContext.current as? android.app.Activity)
+        ?.intent?.getBooleanExtra("urs_controls", false) == true
     com.winlator.star.sound.MenuSound(drawerState.targetValue == DrawerValue.Open)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -878,7 +881,7 @@ private fun ClassicAppShell(
         drawerState = drawerState,
         // Swipe-to-open stays off on the container editor and full-bleed screens, but an open menu
         // always closes: gesturesEnabled = false also turned off the tap beside the menu.
-        gesturesEnabled = drawerState.isOpen || (!currentRoute.startsWith("container_detail") && !isFullBleed),
+        gesturesEnabled = !ursControlsOnly && (drawerState.isOpen || (!currentRoute.startsWith("container_detail") && !isFullBleed)),
         drawerContent = {
             // Back closes an open menu. Composed only while it is open, so it is registered after the
             // screen's own Back (the container editor's unsaved-changes prompt) and comes first.
@@ -926,7 +929,8 @@ private fun ClassicAppShell(
                         // Versioned URL so a live picture change refreshes the swap in lockstep with the drawer.
                         avatarUrl = account?.displayAvatarUrl,
                         onNavClick = {
-                            scope.launch {
+                            if (ursControlsOnly) (context as? android.app.Activity)?.finish()
+                            else scope.launch {
                                 if (drawerState.isOpen) drawerState.close() else drawerState.open()
                             }
                         },

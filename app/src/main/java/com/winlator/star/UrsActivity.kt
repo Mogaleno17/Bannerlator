@@ -9,6 +9,9 @@ import android.os.Environment
 import android.view.Gravity
 import android.widget.*
 import com.winlator.star.container.ContainerManager
+import com.winlator.star.contentdialog.GraphicsDriverConfigDialog
+import com.winlator.star.contents.AdrenotoolsManager
+import com.winlator.star.ui.screens.withGraphicsDriverVersion
 import com.winlator.star.core.WinePath
 import java.io.File
 
@@ -48,18 +51,7 @@ class UrsActivity : Activity() {
             root.addView(Button(this).apply { text = label; setOnClickListener { action() } }, 500, -2)
 
         if (game != null) {
-            val sizes = listOf("960x544", "1280x720", "1600x900", "1920x1080")
-            val current = game.getExtra("screenSize", game.container.screenSize)
-            val choices = if (current in sizes) sizes else listOf(current) + sizes
-            val resolution = Spinner(this).apply {
-                adapter = ArrayAdapter(this@UrsActivity, android.R.layout.simple_spinner_dropdown_item, choices)
-                setSelection(choices.indexOf(current))
-                setBackgroundColor(Color.DKGRAY)
-            }
-            root.addView(resolution, 500, -2)
             button("MAIN") {
-                game.putExtra("screenSize", resolution.selectedItem.toString())
-                game.saveData()
                 startActivity(Intent(this, XServerDisplayActivity::class.java)
                     .putExtra("container_id", game.container.id)
                     .putExtra("shortcut_path", game.file.absolutePath)
@@ -73,14 +65,60 @@ class UrsActivity : Activity() {
                 pickGame { saveGame(container, it) }
             }
         }
-        button(if (container == null) "SIAPKAN CONTAINER" else "PENGATURAN LANJUTAN") {
-            if (container == null) setup() else startActivity(Intent(this, MainActivity::class.java))
+        if (container == null) {
+            button("SIAPKAN CONTAINER") { setup() }
+        } else {
+            button("DRIVER GPU") { chooseDriver(container) }
+            button("CONTROLLER") {
+                startActivity(Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_OPEN_SCREEN, com.winlator.star.ui.Screen.InputControls.route)
+                    .putExtra("urs_controls", true))
+            }
         }
         setContentView(root)
         if (container == null && !autoStarted && getString(R.string.urs_proton).isNotEmpty()) {
             autoStarted = true
             setup()
         }
+    }
+
+    private fun chooseDriver(container: com.winlator.star.container.Container) {
+        val manager = AdrenotoolsManager(this)
+        val ids = listOf("") + manager.enumarateInstalledDrivers()
+        val current = GraphicsDriverConfigDialog.getVersion(container.graphicsDriverConfig) ?: ""
+        val labels = ids.map { id ->
+            val name = if (id.isEmpty()) "Bawaan HP" else manager.getDriverName(id).ifEmpty { id }
+            if (id == current) "\u2713 $name" else name
+        } + "Impor driver dari file ZIP\u2026"
+        AlertDialog.Builder(this)
+            .setTitle("Driver GPU")
+            .setItems(labels.toTypedArray()) { _, i ->
+                if (i < ids.size) useDriver(container, ids[i])
+                else startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun useDriver(container: com.winlator.star.container.Container, id: String) {
+        container.graphicsDriverConfig = withGraphicsDriverVersion(container.graphicsDriverConfig, id)
+        container.saveData()
+        Toast.makeText(this, "Driver GPU disimpan.", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (requestCode != 2 || resultCode != RESULT_OK) return
+        val container = ContainerManager(this).containers.firstOrNull() ?: return
+        Thread {
+            val id = AdrenotoolsManager(this).installDriver(uri)
+            runOnUiThread {
+                if (id.isNullOrEmpty()) Toast.makeText(this, "File itu bukan paket driver yang bisa dipakai.", Toast.LENGTH_LONG).show()
+                else useDriver(container, id)
+            }
+        }.start()
     }
 
     private fun browse(dir: File, picked: (File) -> Unit) {

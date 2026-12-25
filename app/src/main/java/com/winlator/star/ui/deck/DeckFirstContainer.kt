@@ -139,6 +139,8 @@ internal class FirstContainerSetup(private val app: Application) {
     var gpuLabel by mutableStateOf<String?>(null); private set
     /** URS: the driver asked for in urs-project.json that could not be found. */
     var missingDriver by mutableStateOf<String?>(null); private set
+    /** URS: true when the person still has to pick a driver before the container is made. */
+    var askDriver by mutableStateOf(false); private set
     var loading by mutableStateOf(false); private set
     var loaded by mutableStateOf(false); private set
     var loadError by mutableStateOf<String?>(null); private set
@@ -250,6 +252,8 @@ internal class FirstContainerSetup(private val app: Application) {
         pick(proton, R.string.urs_proton)
         pick(dxvk, R.string.urs_dxvk)
         pick(vkd3d, R.string.urs_vkd3d)
+        // "None" = the game doesn't use DirectX 12. VKD3D-Proton would also rule out DXVK 1.x.
+        if (app.getString(R.string.urs_vkd3d) == "None") vkd3d.chosen = null
         pick(fex, R.string.urs_fex)
         pick(wowbox64, R.string.urs_wowbox64)
         val preset = app.getString(R.string.urs_fex_preset)
@@ -286,7 +290,16 @@ internal class FirstContainerSetup(private val app: Application) {
             graphicsProbeMutex.withLock { runCatching { GPUInformation.getRenderer(null, null) }.getOrNull() }
         }
         gpuLabel = renderer?.let { GPUInformation.extractModelName(it) }
-        // URS: on Mali, "Automatic" means the newest PanVK built for this app.
+        // URS: the person picks the driver on first start (faux123's, the usual one, or the phone's own).
+        if (wanted.isEmpty() && app.getString(R.string.urs_proton).isNotEmpty()) {
+            val choices = ursDriverChoices(renderer)
+            if (choices.isNotEmpty()) {
+                driver.fill(choices + FcChoice("Driver bawaan HP", builtIn = "system"), choices.first())
+                askDriver = true
+                return
+            }
+        }
+        // URS: on other Mali models, "Automatic" means the newest PanVK built for this app.
         if (MaliPanvk.isMaliGpu() && (wanted.isEmpty() || missingDriver != null)) {
             val list = RemoteDriverRepository(app).fetchEntries(DriverSources.MALI_BUILT_IN.first())
                 .getOrNull().orEmpty().take(12).map { FcChoice(it.displayName, driver = it) }
@@ -305,6 +318,41 @@ internal class FirstContainerSetup(private val app: Application) {
             .take(24)
         val list = matched.map { (e, _) -> FcChoice(e.displayName, driver = e) }
         driver.fill(list, list.firstOrNull { it.label.endsWith("-Banners-AIO") })
+    }
+
+    /** URS: the custom drivers that fit this GPU, faux123's first. Empty for other GPUs. */
+    private suspend fun ursDriverChoices(renderer: String?): List<FcChoice> {
+        fun faux(label: String, repo: String, tag: String, file: String) = FcChoice(
+            label,
+            driver = RemoteDriverEntry("faux123", label, "https://github.com/faux123/$repo/releases/download/$tag/$file"),
+        )
+        val repository = RemoteDriverRepository(app)
+        val list = mutableListOf<FcChoice>()
+        if (MaliPanvk.isMaliGpu()) {
+            // The models faux123's universal PanVK lists; its package needs Android 10.
+            if (android.os.Build.VERSION.SDK_INT >= 29 &&
+                Regex("G(57|77|610|615|710)(?![0-9])").containsMatchIn(gpuLabel.orEmpty())
+            ) {
+                list += faux("faux123 PanVK 2.0.0", "panvk-faux123-driver-ace", "v2.0.0", "panvk_faux123_universal_v2.0.0.adpkg.zip")
+            }
+            repository.fetchEntries(DriverSources.MALI_BUILT_IN.first()).getOrNull()?.firstOrNull()
+                ?.let { list += FcChoice(it.displayName, driver = it) }
+            return list
+        }
+        val adreno = renderer?.let { Regex("Adreno\\D*(\\d{3})", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.toIntOrNull() }
+            ?: return list
+        // faux123's Turnip is for Adreno 6xx to 8xx and needs Android 11.
+        if (android.os.Build.VERSION.SDK_INT >= 30 && adreno in 600..899) {
+            list += faux("faux123 Turnip 1.3.1", "turnip-faux123-driver", "v1.3.1", "turnip_faux123_v1.3.1-turbo.adpkg.zip")
+        }
+        val source = DriverSources.BUILT_IN.firstOrNull { it.name == "Banners-Turnip" } ?: return list
+        val variants = driverVariants(adreno)
+        repository.fetchEntries(source).getOrNull().orEmpty()
+            .filter { e -> TURNIP.matchEntire(e.displayName)?.let { it.groupValues[3] in variants } == true }
+            .filter { it.displayName.endsWith("-Banners-AIO") }
+            .maxByOrNull { it.displayName }
+            ?.let { list += FcChoice(it.displayName, driver = it) }
+        return list
     }
 
     fun create(scope: CoroutineScope) {
@@ -396,15 +444,19 @@ internal class FirstContainerSetup(private val app: Application) {
         val vm = ContainerDetailViewModel(app)
         vm.init(-1)
         vm.onWineVersionChanged(wine)
-        if (dxvkValue != null || vkd3dValue != null) {
+        val noVkd3d = app.getString(R.string.urs_vkd3d) == "None" && vkd3dValue == null
+        if (dxvkValue != null || vkd3dValue != null || noVkd3d) {
             val cfg = KeyValueSet(vm.dxWrapperConfig.ifEmpty { Container.DEFAULT_DXWRAPPERCONFIG })
             dxvkValue?.let { cfg.put("version", it) }
             vkd3dValue?.let { cfg.put("vkd3dVersion", it) }
+            // Said explicitly: the default config carries vkd3dVersion=2.8.
+            if (noVkd3d) cfg.put("vkd3dVersion", "None")
             vm.dxWrapperConfig = cfg.toString()
         }
         fexValue?.let { vm.selectedFEXCoreVersion = it }
         box64Value?.let { vm.selectedBox64Version = it }
         driverId?.let { vm.graphicsDriverConfig = withGraphicsDriverVersion(vm.graphicsDriverConfig, it) }
+        if (driver.chosen?.builtIn == "system") vm.graphicsDriverConfig = withGraphicsDriverVersion(vm.graphicsDriverConfig, "")
         // URS: BCn emulation stays off unless the project turns it on.
         if (app.getString(R.string.urs_bcn) == "0") {
             vm.graphicsDriverConfig = withGraphicsDriverKeys(vm.graphicsDriverConfig, mapOf("bcnEmulation" to "none"))
@@ -429,6 +481,8 @@ internal class FirstContainerSetup(private val app: Application) {
         if (directAudio && microphone) vm.envVarsStr = DirectAudioSupport.withMicEnabled(vm.envVarsStr, true)
         app.getString(R.string.urs_screen).takeIf { it.isNotEmpty() }?.let { vm.selectedScreenSize = it }
         app.getString(R.string.urs_env).takeIf { it.isNotEmpty() }?.let { vm.envVarsStr = "${vm.envVarsStr} $it".trim() }
+        // URS: Mali runs with the Vulkan renderer.
+        if (app.getString(R.string.urs_proton).isNotEmpty() && MaliPanvk.isMaliGpu()) vm.selectedRenderer = "Vulkan"
         vm.fpsLimiterEnabled = fpsLimiter
         vm.showFPS = showFps
         val color = if (vm.desktopBgTypeIndex == WineThemeManager.BackgroundType.COLOR.ordinal)

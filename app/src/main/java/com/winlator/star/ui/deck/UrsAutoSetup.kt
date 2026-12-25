@@ -16,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -34,7 +37,11 @@ internal fun UrsAutoSetup(installing: Boolean, installProgress: Int, onDone: () 
     LocalView.current.keepScreenOn = true
 
     LaunchedEffect(installing) { if (!installing) fc.load(scope) }
-    LaunchedEffect(fc.loaded) { if (fc.loaded && fc.missingDriver == null) fc.create(scope) }
+    var driverPicked by remember { mutableStateOf(false) }
+    val choosing = fc.loaded && fc.askDriver && !driverPicked
+    LaunchedEffect(fc.loaded, driverPicked) {
+        if (fc.loaded && fc.missingDriver == null && (!fc.askDriver || driverPicked)) fc.create(scope)
+    }
     LaunchedEffect(fc.done) { if (fc.done) onDone() }
 
     val error = fc.loadError ?: fc.error ?: fc.missingDriver?.let { "driver GPU \"$it\" tidak ditemukan" }
@@ -49,12 +56,18 @@ internal fun UrsAutoSetup(installing: Boolean, installProgress: Int, onDone: () 
                     error != null -> "Penyiapan gagal: $error"
                     installing -> "Memasang file sistem… $installProgress%"
                     fc.busy -> fc.status
+                    choosing -> "Pilih driver GPU (${fc.gpuLabel ?: "GPU tidak dikenal"})"
                     else -> "Menyiapkan game…"
                 },
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            if (error == null) {
+            if (error == null && choosing) {
+                fc.driver.options.forEach { choice ->
+                    Button(onClick = { fc.driver.chosen = choice; driverPicked = true }) { Text(choice.label) }
+                    Spacer(Modifier.height(8.dp))
+                }
+            } else if (error == null) {
                 LinearProgressIndicator(
                     progress = { if (installing) installProgress / 100f else fc.fraction.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
